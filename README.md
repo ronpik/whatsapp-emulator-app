@@ -42,6 +42,7 @@ user:
 bot:
   name: "Bot"                       # env: BOT_NAME
   phone_number_id: "15551234567"    # env: WHATSAPP_PHONE_NUMBER_ID
+  # business_account_id: "100000000000001"  # env: WHATSAPP_BUSINESS_ACCOUNT_ID (for templates)
 
 # Optional: explicit session ID. If omitted, derived from user.phone.
 # session_id: "my-custom-session-id"
@@ -68,6 +69,11 @@ media:
 # WhatsApp Flows: Flow JSON file per flow_id (see "WhatsApp Flows" below)
 # flows:                            # env: FLOWS="id=path,id=path"
 #   my-flow-id: "flows/my_flow.json"
+
+# Mock message templates (see "Message Templates" below)
+# templates:
+#   file: "examples/message-templates.json"   # env: TEMPLATES_FILE (relative to CWD)
+#   require_token: true                       # env: TEMPLATES_REQUIRE_TOKEN
 ```
 
 You can also point to a different config file:
@@ -90,6 +96,7 @@ Each session gets its own message history in SQLite. The session ID is determine
 | `npm run ui` | Start the Web UI with emulator, proxy, and SQLite persistence |
 | `npm start` | Start the emulator only (no UI, no persistence) |
 | `npm run simulate -- "Hello"` | Send a text message to the emulator from the CLI |
+| `npm test` | Run the tests (local only: disposable instances on free ports) |
 
 ### Simulate Options
 
@@ -269,6 +276,72 @@ Or `FLOWS="my-flow-id=flows/my_flow.json,other-id=flows/other.json"` (overrides 
 
 `response_json` is the `complete` payload with `flow_token` added. `context` is left out when the Flow message's id isn't known (e.g. it was stored by an older version). Button and list replies arrive the same way (`button_reply` / `list_reply`), with `context` too. Once submitted, the Flow's button is disabled; if your webhook didn't take the answer, the chat shows the error and the Flow can be submitted again. A Flow can also be answered after a page reload, from history.
 
+## Message Templates
+
+A backend that lists its message templates, or fetches one by id before sending it, can read mock ones from the emulator. Put them in a JSON file in the shape Graph returns, and name the business account they belong to:
+
+```yaml
+bot:
+  phone_number_id: "15551234567"
+  business_account_id: "100000000000001"      # env: WHATSAPP_BUSINESS_ACCOUNT_ID
+templates:
+  file: "examples/message-templates.json"     # env: TEMPLATES_FILE
+```
+
+`business_account_id` is the id your backend puts in `/<business account id>/message_templates`. It is a different object from the phone number and must have a different id. Without a `templates:` section (or `TEMPLATES_FILE`) nothing changes: these reads are not answered.
+
+**Supported reads** (any `vN.N` version):
+
+| Request | Answer |
+|---------|--------|
+| `GET /v24.0/<business account id>/message_templates` | `{"data": [...]}` in file order. Filters: `status`, `language`, `category` (exact), `name` (contains). `limit` (default 25) and `after` page through it; `paging.cursors.after` and `paging.next` are there only when another page exists |
+| `GET /v24.0/<template id>?fields=...` | The same object the list has |
+
+```bash
+curl -s -H "Authorization: Bearer test" \
+  "http://localhost:4004/v24.0/100000000000001/message_templates?status=APPROVED&language=he&limit=100"
+curl -s -H "Authorization: Bearer test" \
+  "http://localhost:4004/v24.0/900000000000001?fields=id,name,language,status,components"
+```
+
+`fields` takes top-level names; `id` is always included, a field the template doesn't have is left out, and without `fields` you get the whole object. An unknown template id or another business account gets Graph's missing-object error (`code` 100, `error_subcode` 33). Media lookups share the path `GET /v24.0/<id>`, so an unknown id counts as a template only if `fields` names a template field such as `name` or `components`.
+
+Creating, editing, deleting and approving templates are not emulated, and a template message you send is not checked against these templates. `npm start` (the emulator without the proxy) doesn't serve them.
+
+**The file** is a Graph collection. [`examples/message-templates.json`](examples/message-templates.json) is a complete one, with Hebrew, positional and named parameters:
+
+```json
+{
+  "data": [
+    {
+      "id": "900000000000001",
+      "name": "appointment_reminder",
+      "language": "he",
+      "status": "APPROVED",
+      "category": "UTILITY",
+      "parameter_format": "POSITIONAL",
+      "components": [
+        {
+          "type": "BODY",
+          "text": "שלום {{1}}, זוהי תזכורת לתור בתאריך {{2}} בשעה {{3}}.",
+          "example": { "body_text": [["דנה", "14/03/2027", "10:30"]] }
+        }
+      ]
+    }
+  ]
+}
+```
+
+- **Required:** all of the fields above, except `example`. `id` is a string, not a number, and each language version has its own; a name appears once per language. `components` needs a `BODY`.
+- **Optional:** `quality_score` (`{"score": "GREEN"}`), `rejected_reason`, `last_updated_time`. Any other field is served as it is. A `paging` object in the file is ignored.
+- Templates can also be written in the YAML, as a list under `templates.items`. With both, the file's come first.
+
+**Paths** resolve from the directory you start the emulator in, like the database path. **Environment variables win** over the YAML, each for its own key: `TEMPLATES_FILE` replaces `templates.file` (`templates.items` still apply), `WHATSAPP_BUSINESS_ACCOUNT_ID` replaces `bot.business_account_id`, and `TEMPLATES_REQUIRE_TOKEN` replaces `templates.require_token`. An empty variable counts as unset.
+
+**Access token:** as on WhatsApp, a read needs one (`Authorization: Bearer …`, or `access_token` in the query); any value will do. Set `templates.require_token: false` to allow reads without it.
+
+The templates are read and checked once, at startup: restart to apply an edit. If something is wrong the emulator doesn't start, and lists every problem with its place, e.g. `data[2].id must be a string: put the id in quotes`.
+
 ## Web UI Features
 
 - WhatsApp Web dark theme
@@ -293,12 +366,16 @@ Or `FLOWS="my-flow-id=flows/my_flow.json,other-id=flows/other.json"` (overrides 
 whatsapp-emulator-ui/
 ├── config.yaml          # Emulator configuration
 ├── package.json
+├── examples/
+│   └── message-templates.json  # Synthetic templates (see Message Templates)
+├── test/                # npm test
 ├── src/
 │   ├── server.mjs       # Main entry: UI server, proxy, WebSocket, persistence
 │   ├── webhook.mjs      # Posts button, list and Flow replies to your webhook (Meta envelope)
 │   ├── config.mjs       # YAML config loader with env-var overrides
 │   ├── store.mjs        # SQLite message store (better-sqlite3)
 │   ├── media.mjs        # Local file store for media, upload parsing, link download
+│   ├── templates.mjs    # Mock message templates: validation and Graph reads
 │   ├── emulator.mjs     # Standalone emulator (no UI)
 │   ├── simulate.mjs     # CLI message sender
 │   └── ui/
@@ -341,6 +418,12 @@ HEALTH_PATHS=/status,/api/v1/health npm run ui
 ### A Flow opens as a JSON editor
 
 The Flow's `flow_id` has no entry under `flows:`, or its file can't be read or has no `screens` (the sheet says which). Check the `[flows] <id> → <path>` lines at startup — a missing file is marked `(file not found)` — and look for `[flows] No Flow JSON configured for flow_id "<id>"`, logged when such a Flow arrives. The key must be the id your backend actually sends (for a real Meta Flow, its numeric id from the backend's env), not a local name. After adding the mapping, open the Flow again; no restart is needed.
+
+### Template reads fail
+
+- A 404 HTML page: no templates are configured. Look for `[templates] Serving <n> for business account <id>` at startup, and check that the config file you meant was loaded (`[config] Loaded …`).
+- `code` 100, `error_subcode` 33 on the list: your backend asks for another business account. The console names the configured one.
+- `code` 104: the request had no access token (see [Message Templates](#message-templates)).
 
 ### Backend responses not reaching the emulator
 

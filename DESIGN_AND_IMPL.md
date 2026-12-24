@@ -433,6 +433,21 @@ Each refusal goes through `refuseMedia()`, which logs the reason and broadcasts 
 
 Not emulated: `DELETE /{media-id}`, and the re-encoding WhatsApp's apps apply (a photo arrives as the file that was attached, not as a new JPEG).
 
+### Message templates
+
+**Files:** `src/templates.mjs`; mounted in `src/server.mjs`, loaded by `src/config.mjs`.
+
+The library has no template endpoints. When templates are configured, `templateRoutes()` answers two Graph reads from memory; neither is forwarded, not even to the internal emulator:
+
+| Request | Answer |
+|---------|--------|
+| `GET /:version/:businessAccountId/message_templates` | `{data, paging?}`. `status`, `language` and `category` match exactly, `name` by containment. `limit` defaults to 25 |
+| `GET /:version/:templateId` | The same object, with the same `fields` projection |
+
+- **Telling templates from media.** `GET /:version/:id` is how Graph reads any object, a media file included, so the router is mounted before every other proxy route and passes on (`next()`) what isn't a template's. It takes a request when the id is a configured template, or when `fields` names a field only a template has. Ids shaped like the emulator's media ids (`media_…`), the phone number id and the business account id are never taken as unknown templates, and `loadTemplates()` refuses templates that use one.
+- **Cursors.** `after` is the base64url id of the last template served, looked up in the whole list before filtering, so the order is the file's and a page never depends on the previous request's `limit`. `paging` is present only when another page exists; `next` is the request's own URL with `after` set.
+- **Errors** have Graph's shape with HTTP 400: 100/33 (`GraphMethodException`) for an unknown template or another business account, 100 for a bad `limit`, `after` or repeated parameter, 104 without an access token.
+
 ### Request classification in the proxy
 
 The proxy distinguishes three types of `POST /:version/:phoneNumberId/messages`:
@@ -623,6 +638,12 @@ flows:
   my-flow-id: "flows/my_flow.json"
 ```
 
+### Message templates
+
+`loadTemplates()` builds `cfg.templates` (`{businessAccountId, file, requireToken, items}`), or null when neither `templates.file` / `TEMPLATES_FILE` nor `templates.items` is set. The file's templates come first, then the inline ones. Everything is checked at startup, before a port or the database is opened: a `TemplateConfigError` lists all problems with their place, and the process exits with 1. The file is not re-read while running, so cursors stay valid.
+
+`bot.business_account_id` is required then, as a string, and must differ from `bot.phone_number_id`.
+
 ### Backend health paths
 
 `webhook.health_paths` (env `HEALTH_PATHS`; a YAML list or a comma-separated string, default `/health,/api/health`): the paths `/api/send` tries on the origin of `webhook.url` before forwarding a typed message; the first 2xx counts as up. When none answers, the message is shown and saved but not forwarded, and the UI gets an `error`.
@@ -772,6 +793,7 @@ The internal message format used throughout the UI and stored in SQLite metadata
 | `src/config.mjs` | ~87 | **Config loader.** Reads YAML, applies env-var overrides, derives session ID from phone, builds the `flows` map (`loadFlows()`). Pure function, no side effects beyond a log line. |
 | `src/store.mjs` | ~115 | **SQLite message store.** `MessageStore` class with `save()`, `getHistory()`, `get()`, `update()`, `clearSession()`. Uses prepared statements and WAL mode. Stores full UI message objects in metadata column. |
 | `src/media.mjs` | ~200 | **Media file store.** `MediaStore` writes the files of both directions to `data/media/` and indexes them by id (`sha256()` per file); also `readMultipart()` (upload parsing), `downloadLink()` (fetch a media link) and `mediaKind()` / `kindAccepts()` (the message types a MIME type can be). |
+| `src/templates.mjs` | ~310 | **Mock message templates.** `loadTemplates()` reads and validates the `templates:` section, `templateRoutes()` returns the Express router for the Graph reads. |
 
 ### Tier 2 — UI
 
@@ -791,7 +813,9 @@ The internal message format used throughout the UI and stored in SQLite metadata
 
 | File | What it does |
 |------|-------------|
-| `package.json` | Dependencies: `@whatsapp-cloudapi/emulator`, `better-sqlite3`, `js-yaml`, `express`, `ws`. Scripts: `start`, `ui`, `simulate`. |
+| `package.json` | Dependencies: `@whatsapp-cloudapi/emulator`, `better-sqlite3`, `js-yaml`, `express`, `ws`. Scripts: `start`, `ui`, `simulate`, `test`. |
+| `examples/message-templates.json` | Synthetic template collection: Hebrew and English, positional and named parameters, several statuses. |
+| `test/templates.test.mjs` | Tests of the template reads, their configuration, and the media and message routes beside them. |
 | `.gitignore` | Ignores `node_modules/` and `data/` (SQLite files). |
 | `README.md` | User-facing documentation: quick start, config reference, integration guide. |
 
@@ -871,6 +895,7 @@ Meta keeps a Flow's JSON by `flow_id`; a backend only sends the id. A `flows:` m
 - **Media is never deleted** — files in `data/media/` stay after a session reset or history clear.
 - **No message editing/deletion** — the Cloud API supports these, but the UI doesn't.
 - **Template rendering is basic** — templates show parameter values but not the actual template layout.
+- **Templates are read-only** — configured templates can be listed and fetched; creating, editing, deleting and review are not emulated, and a template message is not checked against them.
 - **History buttons are disabled** — interactive buttons loaded from history can't be clicked (by design — they represent past state). Flow buttons are the exception: a Flow can be answered from history until it is submitted.
 - **No Flow endpoint calls** — `data_exchange` (as `flow_action` or as a component action) is never sent to a Flow endpoint: screens that expect it show their `__example__` data, and a Footer that calls it is disabled. Answer such Flows with the `{ }` JSON mode.
 - **Partial Flow components** — components outside the supported list (NavigationList, PhotoPicker, DocumentPicker, ...) show as labelled placeholders. Nested expressions cover references, literals and operators only. The Flow JSON is not validated against Meta's schema.

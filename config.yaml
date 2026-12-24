@@ -8,6 +8,9 @@ user:
 bot:
   name: "Bot"                 # env: BOT_NAME
   phone_number_id: "15551234567"  # env: WHATSAPP_PHONE_NUMBER_ID
+  # The account message templates belong to; needed only with templates: below.
+  # Not the phone number id. Quote it: ids are strings.
+  # business_account_id: "100000000000001"  # env: WHATSAPP_BUSINESS_ACCOUNT_ID
 
 # Optional: explicit session ID. If omitted, derived deterministically from user.phone.
 # session_id: "my-custom-session-id"
@@ -58,3 +61,14 @@ media:
 # env: FLOWS="my-flow-id=flows/my_flow.json,other-id=flows/other.json" (per id, over this map)
 # flows:
 #   my-flow-id: "flows/my_flow.json"
+
+# Mock message templates, for backends that list templates or fetch one by id.
+# Read once at startup; the emulator stops with the reason if they aren't valid.
+# templates:
+#   # A Graph collection, {"data": [...]}, as GET /<account>/message_templates
+#   # returns it. Resolves from the working directory. env: TEMPLATES_FILE
+#   file: "examples/message-templates.json"
+#   # Templates written here, in the same shape, are served after the file's.
+#   # items: []
+#   # Refuse reads without an access token, as WhatsApp does (any token will do).
+#   # require_token: true          # env: TEMPLATES_REQUIRE_TOKEN
