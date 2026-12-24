@@ -9,6 +9,7 @@ import { existsSync } from "fs";
 import { readFile } from "fs/promises";
 
 import { loadConfig, readFlows } from "./config.mjs";
+import { TemplateConfigError, templateRoutes } from "./templates.mjs";
 import { MessageStore } from "./store.mjs";
 import { MediaStore, describeMedia, downloadLink, readMultipart } from "./media.mjs";
 import { inboundInteractive, newWamid, postInbound } from "./webhook.mjs";
@@ -42,7 +43,17 @@ for (let i = 0; i < argv.length; i++) {
 }
 
 // ─── Configuration & Storage ──────────────────────
-const cfg = loadConfig(configPath);
+function readConfig() {
+  try {
+    return loadConfig(configPath);
+  } catch (err) {
+    if (!(err instanceof TemplateConfigError)) throw err;
+    console.error(`[templates] ${err.message}`);
+    process.exit(1);
+  }
+}
+
+const cfg = readConfig();
 const store = new MessageStore(cfg.dbPath);
 const mediaStore = new MediaStore(cfg.mediaDir);
 const MEDIA_LIMIT_MB = Number((cfg.mediaMaxBytes / 1024 / 1024).toFixed(1));
@@ -121,6 +132,14 @@ function proxySignal() {
 
 const proxyApp = express();
 proxyApp.use(express.json({ limit: "10mb" }));
+
+// Answer the Graph reads of the configured message templates here. Before every
+// other route: GET /:version/:id is also how a media object is looked up.
+if (cfg.templates) {
+  const { items, businessAccountId, file } = cfg.templates;
+  proxyApp.use(templateRoutes(cfg.templates, { phoneNumberId: cfg.phoneNumberId }));
+  console.log(`[templates] Serving ${items.length} for business account ${businessAccountId}${file ? ` (${file})` : ""}`);
+}
 
 // Intercept bot messages: POST /:version/:phoneNumberId/messages
 proxyApp.post("/:version/:phoneNumberId/messages", async (req, res) => {

@@ -9,6 +9,7 @@
   },
   "files": [
     "src/",
+    "examples/",
     "config.yaml",
     "README.md"
   ],
@@ -17,7 +18,8 @@
   "scripts": {
     "start": "node src/emulator.mjs",
     "simulate": "node src/simulate.mjs",
-    "ui": "node src/server.mjs"
+    "ui": "node src/server.mjs",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
     "@whatsapp-cloudapi/emulator": "^4.0.0",

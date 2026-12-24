@@ -1,0 +1,93 @@
+{
+  "data": [
+    {
+      "id": "900000000000001",
+      "name": "appointment_reminder",
+      "language": "he",
+      "status": "APPROVED",
+      "category": "UTILITY",
+      "parameter_format": "POSITIONAL",
+      "components": [
+        { "type": "HEADER", "format": "TEXT", "text": "תזכורת לתור" },
+        {
+          "type": "BODY",
+          "text": "שלום {{1}}, זוהי תזכורת לתור בתאריך {{2}} בשעה {{3}}.",
+          "example": { "body_text": [["דנה", "14/03/2027", "10:30"]] }
+        },
+        { "type": "FOOTER", "text": "הודעה לדוגמה" }
+      ],
+      "quality_score": { "score": "GREEN", "date": 1767323045 },
+      "rejected_reason": "NONE",
+      "last_updated_time": "2026-01-02T03:04:05+0000"
+    },
+    {
+      "id": "900000000000002",
+      "name": "appointment_reminder",
+      "language": "en_US",
+      "status": "APPROVED",
+      "category": "UTILITY",
+      "parameter_format": "POSITIONAL",
+      "components": [
+        {
+          "type": "BODY",
+          "text": "Hello {{1}}, this is a reminder of your appointment on {{2}} at {{3}}.",
+          "example": { "body_text": [["Dana", "14/03/2027", "10:30"]] }
+        }
+      ]
+    },
+    {
+      "id": "900000000000003",
+      "name": "order_update",
+      "language": "en_US",
+      "status": "APPROVED",
+      "category": "UTILITY",
+      "parameter_format": "NAMED",
+      "components": [
+        {
+          "type": "BODY",
+          "text": "Hi {{first_name}}, your order {{order_number}} is on its way.",
+          "example": {
+            "body_text_named_params": [
+              { "param_name": "first_name", "example": "Dana" },
+              { "param_name": "order_number", "example": "A-1001" }
+            ]
+          }
+        },
+        {
+          "type": "BUTTONS",
+          "buttons": [
+            { "type": "QUICK_REPLY", "text": "Thanks" },
+            { "type": "URL", "text": "Track", "url": "https://shop.example/orders/{{1}}", "example": ["https://shop.example/orders/A-1001"] }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "900000000000004",
+      "name": "spring_sale",
+      "language": "he",
+      "status": "PAUSED",
+      "category": "MARKETING",
+      "parameter_format": "POSITIONAL",
+      "components": [
+        {
+          "type": "BODY",
+          "text": "{{1}}, מבצע האביב התחיל: {{2}} הנחה עד סוף השבוע.",
+          "example": { "body_text": [["דנה", "20%"]] }
+        }
+      ],
+      "quality_score": { "score": "RED", "date": 1767323045 }
+    },
+    {
+      "id": "900000000000005",
+      "name": "feedback_request",
+      "language": "en_US",
+      "status": "REJECTED",
+      "category": "MARKETING",
+      "parameter_format": "POSITIONAL",
+      "components": [{ "type": "BODY", "text": "How was your visit?" }],
+      "rejected_reason": "INVALID_FORMAT",
+      "last_updated_time": "2026-01-03T10:00:00+0000"
+    }
+  ]
+}

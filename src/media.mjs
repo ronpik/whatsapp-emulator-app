@@ -37,6 +37,11 @@ const EXT_MIME = { jpeg: "image/jpeg", ...Object.fromEntries(Object.entries(MIME
 const ID_RE = /^media_[\w-]+$/;
 const FILE_RE = /^(media_[\w-]+)\.(.+)$/;
 
+/** Whether an id has the shape of the media ids the emulator issues. */
+export function isMediaId(id) {
+  return ID_RE.test(id);
+}
+
 // Drops parameters (`; codecs=opus`) and anything that isn't a plain type/subtype,
 // since the value ends up in a Content-Type header.
 function normalizeMime(mime) {
