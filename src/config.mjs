@@ -3,6 +3,8 @@ import { createHash } from "crypto";
 import { dirname, join, resolve } from "path";
 import yaml from "js-yaml";
 
+import { loadTemplates } from "./templates.mjs";
+
 /**
  * Derive a deterministic session ID from a phone number.
  * Produces a UUID-v4-shaped string so it looks natural in logs/DBs.
@@ -26,6 +28,13 @@ function parseHealthPaths(value) {
   const items = Array.isArray(value) ? value : String(value ?? "").split(",");
   const paths = items.map((p) => String(p).trim()).filter(Boolean).map((p) => (p.startsWith("/") ? p : `/${p}`));
   return paths.length ? paths : ["/health", "/api/health"];
+}
+
+/** A YAML boolean or an env string ("false", "0", "no", "off" turn it off). */
+function parseBool(value, fallback) {
+  if (value === undefined || value === null || value === "") return fallback;
+  if (typeof value === "boolean") return value;
+  return !["false", "0", "no", "off"].includes(String(value).trim().toLowerCase());
 }
 
 /**
@@ -82,11 +91,13 @@ export function loadConfig(configPath) {
   const userPhone = process.env.USER_PHONE || user.phone || "+1234567890";
   const dbPath = resolve(process.cwd(), process.env.DB_PATH || storage.db_path || "data/messages.db");
 
+  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID || bot.phone_number_id || "15551234567";
+
   const config = {
     userPhone,
     userName: process.env.USER_NAME || user.name || "You",
     botName: process.env.BOT_NAME || bot.name || "Bot",
-    phoneNumberId: process.env.WHATSAPP_PHONE_NUMBER_ID || bot.phone_number_id || "15551234567",
+    phoneNumberId,
 
     sessionId: file.session_id || phoneToSessionId(userPhone),
 
@@ -108,6 +119,14 @@ export function loadConfig(configPath) {
     // WhatsApp Flows: Meta holds a Flow's JSON by flow_id; here a file does
     flows: loadFlows(file.flows, process.env.FLOWS),
     configFile: existsSync(cfgFile) ? cfgFile : null,
+
+    // Mock message templates for the Graph reads, or null when none are configured
+    templates: loadTemplates(file.templates, {
+      file: process.env.TEMPLATES_FILE,
+      requireToken: parseBool(process.env.TEMPLATES_REQUIRE_TOKEN || file.templates?.require_token, true),
+      businessAccountId: process.env.WHATSAPP_BUSINESS_ACCOUNT_ID || bot.business_account_id,
+      phoneNumberId,
+    }),
   };
 
   return config;
